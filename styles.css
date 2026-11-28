@@ -1,0 +1,124 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=EB+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg-table: #181411;
+  --bg-panel: #221c18;
+  --bg-parchment: #efe5ce;
+  --bg-parchment-dark: #e2d3b3;
+  --ink-dark: #1f1914;
+  --ink-muted: #5c4f42;
+  --gold-accent: #c59b43;
+  --border-ink: #3a3028;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #181411;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #4a3d31;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #665444;
+}
+
+.font-mtg-display {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+.font-mtg-serif {
+  font-family: 'EB Garamond', Georgia, serif;
+}
+
+.mtg-surface {
+  background-color: var(--bg-panel);
+  border-color: var(--border-ink);
+}
+
+.mtg-parchment {
+  background: linear-gradient(180deg, var(--bg-parchment) 0%, var(--bg-parchment-dark) 100%);
+  color: var(--ink-dark);
+  border-color: #8c6d38;
+}
+
+/* Full MTG card face & real tabletop motion */
+.mtg-card-slot {
+  --rot: 0deg;
+  --lift: 0px;
+  --scale: 1;
+  position: relative;
+  transform: translateY(var(--lift)) rotate(var(--rot)) scale(var(--scale));
+  transform-origin: center center;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.2s ease;
+}
+
+.mtg-card-slot:hover {
+  --lift: -5px;
+}
+
+.mtg-card-slot.is-selected {
+  --rot: -6deg;
+  --lift: -8px;
+  --scale: 1.04;
+  z-index: 15;
+}
+
+.mtg-card-slot.is-tapped {
+  --rot: 90deg;
+  margin-left: 14px;
+  margin-right: 14px;
+}
+
+.mtg-card-slot.is-tapped:hover {
+  --rot: 90deg;
+  --lift: -4px;
+}
+
+.mtg-card-slot.is-tapped.is-selected {
+  --rot: 84deg;
+  --lift: -7px;
+  --scale: 1.04;
+}
+
+.mtg-card-face {
+  aspect-ratio: 63 / 88;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 10px 22px -6px rgba(0, 0, 0, 0.75),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.mtg-card-slot.is-attacking .mtg-card-face {
+  box-shadow:
+    0 0 0 2.5px #d9534f,
+    0 12px 24px -4px rgba(217, 83, 79, 0.45);
+}
+
+.mtg-card-slot.is-selected .mtg-card-face {
+  box-shadow:
+    0 0 0 2.5px #e5be6a,
+    0 14px 26px -4px rgba(229, 190, 106, 0.45);
+}
+
+.mtg-card-slot.is-spell-ready .mtg-card-face {
+  box-shadow:
+    0 0 0 2.5px #4f8a65,
+    0 10px 22px -4px rgba(79, 138, 101, 0.4);
+}
+
+.mtg-card-slot.is-targetable .mtg-card-face {
+  box-shadow:
+    0 0 0 2.5px #5aa9e6,
+    0 12px 24px -4px rgba(90, 169, 230, 0.45);
+}
