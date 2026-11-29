@@ -122,3 +122,53 @@
     0 0 0 2.5px #5aa9e6,
     0 12px 24px -4px rgba(90, 169, 230, 0.45);
 }
+
+/* Compact back-row lands so 90deg tapping fits cleanly */
+.mtg-card-slot.is-land-card .mtg-card-face {
+  width: 6.25rem; /* 100px */
+}
+
+@media (min-width: 640px) {
+  .mtg-card-slot.is-land-card .mtg-card-face {
+    width: 7rem; /* 112px */
+  }
+}
+
+.mtg-card-slot.is-land-card.is-tapped {
+  margin-left: 10px;
+  margin-right: 10px;
+}
+
+/* Graveyard & Exile tabletop piles */
+.zone-pile {
+  aspect-ratio: 63 / 88;
+  width: 4.5rem;
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+@media (min-width: 640px) {
+  .zone-pile {
+    width: 5.25rem;
+  }
+}
+
+.zone-pile.has-cards {
+  cursor: pointer;
+  box-shadow: 0 6px 14px -4px rgba(0, 0, 0, 0.7);
+}
+
+.zone-pile.has-cards:hover {
+  transform: translateY(-3px);
+  border-color: #d9b15f;
+}
+
+.zone-pile-graveyard img {
+  filter: saturate(0.45) brightness(0.8);
+}
+
+.zone-pile-exile img {
+  filter: grayscale(0.75) contrast(1.1) brightness(0.75);
+}

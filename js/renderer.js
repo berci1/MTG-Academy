@@ -30,6 +30,7 @@ function renderCardHTML(card) {
     card.basePower !== undefined && card.summoningSickness && !keywords.includes('Haste');
 
   const slotClasses = ['mtg-card-slot', 'select-none', 'cursor-pointer'];
+  if (card.isLand) slotClasses.push('is-land-card');
   if (card.tapped) slotClasses.push('is-tapped');
   if (isAttacking) slotClasses.push('is-attacking');
   if (isSelectedBlocker) slotClasses.push('is-selected');
@@ -89,6 +90,76 @@ function renderCardHTML(card) {
       </div>
     </div>
   `;
+}
+
+function renderZonePileHTML(controller, zone, cards) {
+  const label = zone === 'graveyard' ? 'Graveyard' : 'Exile';
+  const count = cards.length;
+  const topCard = count > 0 ? cards[cards.length - 1] : null;
+  const pileTypeClass = zone === 'graveyard' ? 'zone-pile-graveyard' : 'zone-pile-exile';
+
+  if (count === 0) {
+    return `
+      <div class="flex flex-col items-center gap-1">
+        <div class="zone-pile border border-dashed border-[#4a3d31] bg-[#17120e]/80 flex flex-col items-center justify-center text-center p-1">
+          <span class="text-[9px] font-bold uppercase tracking-wider text-[#6e5e4e]">${label}</span>
+          <span class="text-xs font-extrabold text-[#5c4f42]">0</span>
+        </div>
+      </div>
+    `;
+  }
+
+  const previewHTML = topCard.fullCardUrl
+    ? `<img src="${topCard.fullCardUrl}" alt="${topCard.name}" class="w-full h-full object-cover block" />`
+    : `<div class="w-full h-full bg-[#2a221c] flex items-center justify-center p-1 text-[9px] text-center text-[#d8cbb6] font-semibold">${topCard.name}</div>`;
+
+  return `
+    <div class="flex flex-col items-center gap-1">
+      <button
+        type="button"
+        data-zone-pile="${controller}:${zone}"
+        title="View ${label} (${count})"
+        class="zone-pile ${pileTypeClass} has-cards border border-[#7c6336] bg-[#1a1410]"
+      >
+        ${previewHTML}
+        <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-[#14100d]/90 border border-[#c59b43]/60 text-[10px] font-extrabold text-[#f5ebd6]">
+          ${count}
+        </span>
+      </button>
+      <span class="text-[9px] font-bold uppercase tracking-wider text-[#a89882]">${label}</span>
+    </div>
+  `;
+}
+
+export function openZoneModal(controller, zone) {
+  const cards = appState.gameState.cards.filter(
+    (c) => c.controller === controller && c.zone === zone
+  );
+  if (cards.length === 0) return;
+
+  const ownerLabel = controller === 'player' ? 'Your' : 'Opponent’s';
+  const zoneLabel = zone === 'graveyard' ? 'Graveyard' : 'Exile';
+
+  document.getElementById('zone-modal-title').textContent = `${ownerLabel} ${zoneLabel} (${cards.length})`;
+  document.getElementById('zone-modal-cards').innerHTML = cards
+    .map((card) => {
+      const img = card.fullCardUrl
+        ? `<img src="${card.fullCardUrl}" alt="${card.name}" class="w-36 rounded-lg shadow-lg border border-[#7c6336]" />`
+        : `<div class="mtg-parchment w-36 aspect-[63/88] rounded-lg border p-2 text-xs font-bold">${card.name}</div>`;
+      return `
+        <button
+          type="button"
+          data-inspect-id="${card.instanceId}"
+          class="flex flex-col items-center gap-1 hover:-translate-y-1 transition"
+        >
+          ${img}
+          <span class="text-[11px] font-semibold text-[#d8cbb6]">${card.name}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  document.getElementById('zone-modal').classList.remove('hidden');
 }
 
 export function renderSidebarAndMastery() {
@@ -261,20 +332,61 @@ export function renderAll() {
   document.getElementById('player-life').textContent = gs.playerLife;
   document.getElementById('phase-badge').textContent = `Phase: ${gs.phaseLabel}`;
 
-  const opponentCards = gs.cards.filter((c) => c.controller === 'opponent' && c.zone === 'battlefield');
-  const playerCards = gs.cards.filter((c) => c.controller === 'player' && c.zone === 'battlefield');
+  // Split battlefield into non-lands (frontline) and lands (backline)
+  const opponentCreatures = gs.cards.filter(
+    (c) => c.controller === 'opponent' && c.zone === 'battlefield' && !c.isLand
+  );
+  const opponentLands = gs.cards.filter(
+    (c) => c.controller === 'opponent' && c.zone === 'battlefield' && c.isLand
+  );
+  const playerCreatures = gs.cards.filter(
+    (c) => c.controller === 'player' && c.zone === 'battlefield' && !c.isLand
+  );
+  const playerLands = gs.cards.filter(
+    (c) => c.controller === 'player' && c.zone === 'battlefield' && c.isLand
+  );
   const handCards = gs.cards.filter((c) => c.controller === 'player' && c.zone === 'hand');
 
+  // Opponent Lands & Frontline
+  const oppLandsWrapper = document.getElementById('opponent-lands-wrapper');
+  if (opponentLands.length === 0) {
+    oppLandsWrapper.classList.add('hidden');
+  } else {
+    oppLandsWrapper.classList.remove('hidden');
+    document.getElementById('opponent-lands').innerHTML = opponentLands.map(renderCardHTML).join('');
+  }
+
   document.getElementById('opponent-battlefield').innerHTML =
-    opponentCards.length > 0
-      ? opponentCards.map(renderCardHTML).join('')
+    opponentCreatures.length > 0
+      ? opponentCreatures.map(renderCardHTML).join('')
       : '<span class="text-xs text-[#7a6b5a] italic">No creatures on opponent battlefield</span>';
 
+  // Player Frontline & Lands
   document.getElementById('player-battlefield').innerHTML =
-    playerCards.length > 0
-      ? playerCards.map(renderCardHTML).join('')
-      : '<span class="text-xs text-[#7a6b5a] italic">No permanents on your battlefield</span>';
+    playerCreatures.length > 0
+      ? playerCreatures.map(renderCardHTML).join('')
+      : '<span class="text-xs text-[#7a6b5a] italic">No creatures on your battlefield</span>';
 
+  const plyLandsWrapper = document.getElementById('player-lands-wrapper');
+  if (playerLands.length === 0) {
+    plyLandsWrapper.classList.add('hidden');
+  } else {
+    plyLandsWrapper.classList.remove('hidden');
+    document.getElementById('player-lands').innerHTML = playerLands.map(renderCardHTML).join('');
+  }
+
+  // Graveyard & Exile Piles
+  const oppGY = gs.cards.filter((c) => c.controller === 'opponent' && c.zone === 'graveyard');
+  const oppExile = gs.cards.filter((c) => c.controller === 'opponent' && c.zone === 'exile');
+  const plyGY = gs.cards.filter((c) => c.controller === 'player' && c.zone === 'graveyard');
+  const plyExile = gs.cards.filter((c) => c.controller === 'player' && c.zone === 'exile');
+
+  document.getElementById('opponent-graveyard').innerHTML = renderZonePileHTML('opponent', 'graveyard', oppGY);
+  document.getElementById('opponent-exile').innerHTML = renderZonePileHTML('opponent', 'exile', oppExile);
+  document.getElementById('player-graveyard').innerHTML = renderZonePileHTML('player', 'graveyard', plyGY);
+  document.getElementById('player-exile').innerHTML = renderZonePileHTML('player', 'exile', plyExile);
+
+  // Mana Pool
   const manaContainer = document.getElementById('mana-pool-badges');
   const totalMana = MANA_COLORS.reduce((sum, c) => sum + gs.manaPool[c], 0);
   if (totalMana === 0) {
@@ -287,6 +399,7 @@ export function renderAll() {
     ).join('');
   }
 
+  // Player Hand
   const handWrapper = document.getElementById('player-hand-wrapper');
   if (handCards.length === 0) {
     handWrapper.classList.add('hidden');
@@ -295,6 +408,7 @@ export function renderAll() {
     document.getElementById('player-hand').innerHTML = handCards.map(renderCardHTML).join('');
   }
 
+  // Action Prompt & Buttons
   const promptEl = document.getElementById('action-prompt');
   if (appState.customStatusNotice) {
     promptEl.innerHTML = `<span class="text-[#e5be6a] font-semibold">${appState.customStatusNotice}</span>`;
@@ -310,6 +424,7 @@ export function renderAll() {
   const resolveBtn = document.getElementById('resolve-combat-btn');
   resolveBtn.classList.toggle('hidden', Boolean(appState.combatResult));
 
+  // Combat Resolution Panel
   const resPanel = document.getElementById('resolution-panel');
   if (!appState.combatResult) {
     resPanel.classList.add('hidden');

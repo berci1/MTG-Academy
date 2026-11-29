@@ -133,7 +133,7 @@
       </section>
 
       <!-- INTERACTIVE TABLETOP BOARD -->
-      <section id="tabletop-board" class="relative rounded-xl border-2 border-[#3d3228] bg-gradient-to-b from-[#211a15] via-[#171310] to-[#110e0b] p-3.5 sm:p-5 shadow-xl flex flex-col justify-between min-h-[520px] overflow-hidden">
+      <section id="tabletop-board" class="relative rounded-xl border-2 border-[#3d3228] bg-gradient-to-b from-[#211a15] via-[#171310] to-[#110e0b] p-3.5 sm:p-5 shadow-xl flex flex-col justify-between min-h-[540px] overflow-hidden">
 
         <svg id="blocking-arrows-svg" class="absolute inset-0 w-full h-full pointer-events-none z-20">
           <defs>
@@ -157,7 +157,21 @@
             </span>
           </div>
 
-          <div id="opponent-battlefield" class="flex flex-wrap items-center justify-center gap-4 min-h-[185px] p-3 rounded-lg bg-[#120e0b]/70 border border-[#3a3028]/60"></div>
+          <div class="flex flex-col sm:flex-row gap-3 items-stretch">
+            <!-- Opponent Permanents -->
+            <div class="flex-1 flex flex-col gap-2">
+              <div id="opponent-lands-wrapper" class="hidden flex-wrap items-center justify-center gap-3 p-2 rounded-lg bg-[#120e0b]/50 border border-[#3a3028]/40">
+                <div id="opponent-lands" class="flex flex-wrap items-center justify-center gap-3"></div>
+              </div>
+              <div id="opponent-battlefield" class="flex-1 flex flex-wrap items-center justify-center gap-4 min-h-[175px] p-3 rounded-lg bg-[#120e0b]/70 border border-[#3a3028]/60"></div>
+            </div>
+
+            <!-- Opponent Graveyard & Exile -->
+            <div class="flex sm:flex-col items-center justify-center gap-2.5 px-2 py-2 rounded-lg bg-[#120e0b]/50 border border-[#3a3028]/50 shrink-0">
+              <div id="opponent-graveyard"></div>
+              <div id="opponent-exile"></div>
+            </div>
+          </div>
         </div>
 
         <!-- CENTER COMBAT ACTION BAR -->
@@ -178,7 +192,23 @@
 
         <!-- PLAYER ZONE -->
         <div class="relative z-10 space-y-3">
-          <div id="player-battlefield" class="flex flex-wrap items-center justify-center gap-4 min-h-[185px] p-3 rounded-lg bg-[#120e0b]/70 border border-[#3a3028]/60"></div>
+          <div class="flex flex-col sm:flex-row gap-3 items-stretch">
+            <!-- Player Frontline (Creatures) & Backline (Lands) -->
+            <div class="flex-1 flex flex-col gap-2.5">
+              <div id="player-battlefield" class="flex-1 flex flex-wrap items-center justify-center gap-4 min-h-[175px] p-3 rounded-lg bg-[#120e0b]/70 border border-[#3a3028]/60"></div>
+
+              <div id="player-lands-wrapper" class="hidden rounded-lg bg-[#120e0b]/55 border border-[#3a3028]/50 px-3 py-2">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-[#8c7b67] mb-1.5">Lands</div>
+                <div id="player-lands" class="flex flex-wrap items-center justify-center gap-3 min-h-[120px]"></div>
+              </div>
+            </div>
+
+            <!-- Player Graveyard & Exile -->
+            <div class="flex sm:flex-col items-center justify-center gap-2.5 px-2 py-2 rounded-lg bg-[#120e0b]/50 border border-[#3a3028]/50 shrink-0">
+              <div id="player-graveyard"></div>
+              <div id="player-exile"></div>
+            </div>
+          </div>
 
           <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div class="flex flex-wrap items-center gap-2.5">
@@ -251,6 +281,19 @@
       </button>
       <div id="modal-card-artwork" class="w-full flex justify-center"></div>
       <div id="modal-card-credit" class="text-[11px] text-[#cbbca6] text-center"></div>
+    </div>
+  </div>
+
+  <!-- GRAVEYARD / EXILE ZONE VIEWER MODAL -->
+  <div id="zone-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="mtg-surface border rounded-xl max-w-2xl w-full p-5 shadow-2xl space-y-4" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-[#3a3028] pb-2.5">
+        <h4 id="zone-modal-title" class="font-mtg-display text-base font-bold text-[#f5ebd6]">Graveyard</h4>
+        <button id="close-zone-modal-btn" type="button" class="px-3 py-1 rounded-lg bg-[#2a221c] hover:bg-[#382e26] text-xs font-bold text-[#f5ebd6] border border-[#4a3d31]">
+          Close ✕
+        </button>
+      </div>
+      <div id="zone-modal-cards" class="flex flex-wrap items-center justify-center gap-4 max-h-[65vh] overflow-y-auto py-2"></div>
     </div>
   </div>
 

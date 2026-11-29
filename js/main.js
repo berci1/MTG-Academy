@@ -16,7 +16,8 @@ import {
   renderAll,
   renderSidebarAndMastery,
   renderBlockingArrows,
-  openCardInspector
+  openCardInspector,
+  openZoneModal
 } from './renderer.js';
 
 function loadPuzzle(puzzleId) {
@@ -197,6 +198,13 @@ document.addEventListener('click', (e) => {
     if (window.innerWidth < 1024) {
       document.getElementById('sidebar-panel').classList.add('hidden');
     }
+    return;
+  }
+
+  const zonePileBtn = e.target.closest('[data-zone-pile]');
+  if (zonePileBtn) {
+    const [controller, zone] = zonePileBtn.getAttribute('data-zone-pile').split(':');
+    openZoneModal(controller, zone);
     return;
   }
 
