@@ -43,12 +43,36 @@ export const appState = {
   currentPuzzleId: PUZZLES[0].id,
   solvedMap: loadSolvedFromStorage(),
   gameState: null,
+  history: [],
   selectedBlockerId: null,
   castingSpellId: null,
   revealedHints: 0,
   combatResult: null,
   customStatusNotice: null
 };
+
+export function pushUndoSnapshot() {
+  if (!appState.gameState) return;
+  appState.history.push({
+    gameState: JSON.parse(JSON.stringify(appState.gameState)),
+    combatResult: appState.combatResult ? JSON.parse(JSON.stringify(appState.combatResult)) : null,
+    customStatusNotice: appState.customStatusNotice
+  });
+  if (appState.history.length > 40) {
+    appState.history.shift();
+  }
+}
+
+export function popUndoSnapshot() {
+  if (appState.history.length === 0) return false;
+  const snapshot = appState.history.pop();
+  appState.gameState = snapshot.gameState;
+  appState.combatResult = snapshot.combatResult;
+  appState.customStatusNotice = 'Undid last action.';
+  appState.selectedBlockerId = null;
+  appState.castingSpellId = null;
+  return true;
+}
 
 export function getCurrentPuzzle() {
   return PUZZLES.find((p) => p.id === appState.currentPuzzleId) || PUZZLES[0];

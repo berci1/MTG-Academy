@@ -4,8 +4,10 @@ import {
   MANA_COLORS,
   MANA_STYLES,
   getAllKeywords,
+  getAttachedAuras,
   getCardStats,
-  canPayManaCost
+  canCastSpellNow,
+  combatHasFirstOrDoubleStrike
 } from './combat-engine.js';
 
 function createManaPipHTML(symbol) {
@@ -15,27 +17,48 @@ function createManaPipHTML(symbol) {
 
 function renderCardHTML(card) {
   const gs = appState.gameState;
-  const stats = getCardStats(card);
-  const keywords = getAllKeywords(card);
+  const stats = getCardStats(card, gs.cards);
+  const keywords = getAllKeywords(card, gs.cards);
+  const attachedAuras = getAttachedAuras(card, gs.cards);
 
-  const isAttacking = gs.attackers.includes(card.instanceId);
+  const isAttacking = !appState.combatResult && gs.attackers.includes(card.instanceId);
   const isSelectedBlocker = appState.selectedBlockerId === card.instanceId;
   const isValidSpellTarget =
     Boolean(appState.castingSpellId) && card.zone === 'battlefield' && card.basePower !== undefined;
   const isValidBlockTarget =
     Boolean(appState.selectedBlockerId) && card.controller === 'opponent' && isAttacking;
-  const canCastFromHand =
-    card.isSpell && card.zone === 'hand' && canPayManaCost(card.manaCost, gs.manaPool);
+  const canCastFromHand = canCastSpellNow(card, gs);
   const hasSummoningSickness =
     card.basePower !== undefined && card.summoningSickness && !keywords.includes('Haste');
 
-  const slotClasses = ['mtg-card-slot', 'select-none', 'cursor-pointer'];
+  const slotClasses = ['mtg-card-slot', 'group', 'select-none', 'cursor-pointer'];
   if (card.isLand) slotClasses.push('is-land-card');
+  if (attachedAuras.length > 0) slotClasses.push('has-auras');
   if (card.tapped) slotClasses.push('is-tapped');
   if (isAttacking) slotClasses.push('is-attacking');
   if (isSelectedBlocker) slotClasses.push('is-selected');
   if (canCastFromHand) slotClasses.push('is-spell-ready');
   if (isValidSpellTarget || isValidBlockTarget) slotClasses.push('is-targetable');
+
+  const aurasHTML = attachedAuras
+    .map((aura, idx) => {
+      const offset = -24 * (idx + 1);
+      const zIdx = 9 - idx;
+      const preview = aura.fullCardUrl
+        ? `<img src="${aura.fullCardUrl}" alt="${aura.name}" class="w-full h-auto object-cover object-top block" />`
+        : `<div class="bg-[#2c3a28] px-2 py-1 text-[10px] font-bold text-[#d9f2e2] truncate">${aura.name}</div>`;
+      return `
+        <div
+          data-inspect-id="${aura.instanceId}"
+          title="Attached Aura: ${aura.name} (click to inspect)"
+          class="aura-tuck"
+          style="top: ${offset}px; z-index:${zIdx};"
+        >
+          ${preview}
+        </div>
+      `;
+    })
+    .join('');
 
   const faceContent = card.fullCardUrl
     ? `<img src="${card.fullCardUrl}" alt="${card.name}" loading="lazy" class="w-full h-full object-cover block" />`
@@ -68,8 +91,12 @@ function renderCardHTML(card) {
         }">${stats.power}/${stats.toughness}${card.damageMarked > 0 ? ` · ${card.damageMarked}d` : ''}</div>`
       : '';
 
+  const slotStyle =
+    attachedAuras.length > 0 ? `style="margin-top: ${attachedAuras.length * 24 + 4}px"` : '';
+
   return `
-    <div data-card-id="${card.instanceId}" class="${slotClasses.join(' ')}">
+    <div data-card-id="${card.instanceId}" class="${slotClasses.join(' ')}" ${slotStyle}>
+      ${aurasHTML}
       <div class="mtg-card-face w-32 sm:w-36 bg-[#1b1511]">
         ${faceContent}
       </div>
@@ -82,7 +109,7 @@ function renderCardHTML(card) {
         <button
           type="button"
           data-inspect-id="${card.instanceId}"
-          class="px-1.5 py-0.5 rounded bg-[#241d17]/90 hover:bg-[#362b22] text-[9px] font-bold text-[#e5be6a] border border-[#4a3d31]"
+          class="card-info-btn opacity-0 group-hover:opacity-100 transition-opacity px-1.5 py-0.5 rounded bg-[#241d17]/90 hover:bg-[#362b22] text-[9px] font-bold text-[#e5be6a] border border-[#4a3d31]"
           title="Inspect card"
         >
           Info
@@ -129,6 +156,87 @@ function renderZonePileHTML(controller, zone, cards) {
       <span class="text-[9px] font-bold uppercase tracking-wider text-[#a89882]">${label}</span>
     </div>
   `;
+}
+
+function renderStackOverlay() {
+  const gs = appState.gameState;
+  const overlay = document.getElementById('stack-overlay');
+  const stack = gs.stack || [];
+
+  if (stack.length === 0) {
+    overlay.classList.add('hidden');
+    return;
+  }
+
+  overlay.classList.remove('hidden');
+  document.getElementById('stack-count').textContent = stack.length;
+
+  const listEl = document.getElementById('stack-items-list');
+  const reversed = [...stack].reverse();
+
+  listEl.innerHTML = reversed
+    .map((item, idx) => {
+      const spell = gs.cards.find((c) => c.instanceId === item.spellId);
+      const target = gs.cards.find((c) => c.instanceId === item.targetId);
+      const isTop = idx === 0;
+      return `
+        <div class="p-2 rounded-lg border text-xs ${
+          isTop
+            ? 'bg-[#2a2118] border-[#c59b43]/60 text-[#f7efe0]'
+            : 'bg-[#17120e] border-[#3a3028] text-[#b5a48b]'
+        }">
+          <div class="flex items-center justify-between gap-1">
+            <strong class="font-mtg-display text-[11px] truncate">${spell ? spell.name : 'Spell'}</strong>
+            ${isTop ? '<span class="text-[9px] font-bold uppercase text-[#e5be6a]">Top</span>' : ''}
+          </div>
+          <div class="text-[10px] text-[#cbbca6] mt-0.5">
+            Target: <span class="text-[#e5be6a] font-semibold">${target ? target.name : 'None'}</span>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function renderPhaseStepper() {
+  const gs = appState.gameState;
+  const hasFS = combatHasFirstOrDoubleStrike(gs) || gs.phase === 'FIRST_STRIKE_DAMAGE';
+
+  const fsPip = document.querySelector('[data-phase-pip="FIRST_STRIKE_DAMAGE"]');
+  const fsSep = document.getElementById('phase-pip-fs-sep');
+  fsPip.classList.toggle('hidden', !hasFS);
+  fsSep.classList.toggle('hidden', !hasFS);
+
+  const order = ['MAIN_1', 'DECLARE_ATTACKERS', 'DECLARE_BLOCKERS', 'FIRST_STRIKE_DAMAGE', 'COMBAT_DAMAGE'];
+  const currentIndex = order.indexOf(gs.phase);
+
+  document.querySelectorAll('[data-phase-pip]').forEach((el) => {
+    const pipPhase = el.getAttribute('data-phase-pip');
+    const pipIdx = order.indexOf(pipPhase);
+    el.classList.toggle('is-active', pipPhase === gs.phase);
+    el.classList.toggle('is-done', pipIdx < currentIndex);
+  });
+
+  const nextBtn = document.getElementById('next-step-btn');
+  const nextLabel = document.getElementById('next-step-label');
+  const hasStack = (gs.stack || []).length > 0;
+
+  nextBtn.classList.toggle('hidden', Boolean(appState.combatResult));
+  nextBtn.disabled = hasStack;
+
+  if (hasStack) {
+    nextLabel.textContent = 'Resolve Stack First';
+  } else if (gs.phase === 'MAIN_1') {
+    nextLabel.textContent = 'To Attackers';
+  } else if (gs.phase === 'DECLARE_ATTACKERS') {
+    nextLabel.textContent = 'Confirm Attackers';
+  } else if (gs.phase === 'DECLARE_BLOCKERS') {
+    nextLabel.textContent = combatHasFirstOrDoubleStrike(gs) ? 'First Strike Damage' : 'Combat Damage';
+  } else if (gs.phase === 'FIRST_STRIKE_DAMAGE') {
+    nextLabel.textContent = 'Regular Damage';
+  } else {
+    nextLabel.textContent = 'Next Step';
+  }
 }
 
 export function openZoneModal(controller, zone) {
@@ -223,20 +331,21 @@ export function renderSidebarAndMastery() {
   }).join('');
 
   const hintBtn = document.getElementById('reveal-hint-btn');
-  hintBtn.textContent = `Reveal Hint (${appState.revealedHints}/${current.hints.length})`;
+  hintBtn.textContent = `Hint (${appState.revealedHints}/${current.hints.length})`;
   hintBtn.disabled = appState.revealedHints >= current.hints.length;
   hintBtn.classList.toggle('opacity-50', appState.revealedHints >= current.hints.length);
 
   const hintsContainer = document.getElementById('hints-container');
   if (appState.revealedHints === 0) {
-    hintsContainer.innerHTML =
-      '<p class="text-xs text-[#a89882] leading-relaxed">Need a nudge on combat math or rule priority? Reveal up to 2 progressive hints.</p>';
+    hintsContainer.classList.add('hidden');
+    hintsContainer.innerHTML = '';
   } else {
+    hintsContainer.classList.remove('hidden');
     hintsContainer.innerHTML = current.hints
       .slice(0, appState.revealedHints)
       .map(
         (hintText, idx) => `
-        <div class="p-2.5 rounded-lg bg-[#17130f] border border-[#c59b43]/35 text-xs text-[#e5cbb0] leading-relaxed">
+        <div class="px-3 py-2 rounded-lg bg-[#14100d] border border-[#c59b43]/30 text-xs text-[#e5cbb0]">
           <strong class="text-[#e5be6a]">Hint ${idx + 1}:</strong> ${hintText}
         </div>
       `
@@ -260,10 +369,16 @@ export function renderBlockingArrows() {
     if (blockerEl && attackerEl) {
       const bRect = blockerEl.getBoundingClientRect();
       const aRect = attackerEl.getBoundingClientRect();
+      const blockerIsBelow = bRect.top > aRect.top;
+
       const x1 = bRect.left + bRect.width / 2 - boardRect.left;
-      const y1 = bRect.top + bRect.height * 0.2 - boardRect.top;
+      const y1 = blockerIsBelow
+        ? bRect.top + bRect.height * 0.15 - boardRect.top
+        : bRect.bottom - bRect.height * 0.15 - boardRect.top;
       const x2 = aRect.left + aRect.width / 2 - boardRect.left;
-      const y2 = aRect.bottom - aRect.height * 0.2 - boardRect.top;
+      const y2 = blockerIsBelow
+        ? aRect.bottom - aRect.height * 0.15 - boardRect.top
+        : aRect.top + aRect.height * 0.15 - boardRect.top;
 
       svgMarkup += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#d9b15f" stroke-width="3" stroke-dasharray="6 4" marker-end="url(#block-arrowhead)" />`;
     }
@@ -289,7 +404,7 @@ export function openCardInspector(instanceId) {
     `;
     creditContainer.textContent = `Illus. ${card.artist || 'Wizards of the Coast'} • © Wizards of the Coast`;
   } else {
-    const stats = getCardStats(card);
+    const stats = getCardStats(card, appState.gameState.cards);
     artContainer.innerHTML = `
       <div class="mtg-parchment w-64 aspect-[63/88] rounded-xl border-2 p-4 flex flex-col justify-between shadow-2xl">
         <div class="flex items-center justify-between gap-1">
@@ -312,11 +427,18 @@ export function renderAll() {
   const gs = appState.gameState;
 
   renderSidebarAndMastery();
+  renderStackOverlay();
+  renderPhaseStepper();
+
+  const undoBtn = document.getElementById('undo-btn');
+  if (undoBtn) {
+    undoBtn.disabled = appState.history.length === 0;
+  }
 
   const diffBadge = document.getElementById('puzzle-difficulty-badge');
   diffBadge.textContent = puzzle.difficulty;
   diffBadge.className =
-    'px-2.5 py-0.5 rounded text-xs font-bold border ' +
+    'px-2 py-0.5 rounded text-[11px] font-bold border ' +
     (puzzle.difficulty === 'Beginner'
       ? 'text-[#9bd4b1] bg-[#276749]/25 border-[#3b7a57]/50'
       : puzzle.difficulty === 'Intermediate'
@@ -332,22 +454,20 @@ export function renderAll() {
   document.getElementById('player-life').textContent = gs.playerLife;
   document.getElementById('phase-badge').textContent = `Phase: ${gs.phaseLabel}`;
 
-  // Split battlefield into non-lands (frontline) and lands (backline)
   const opponentCreatures = gs.cards.filter(
-    (c) => c.controller === 'opponent' && c.zone === 'battlefield' && !c.isLand
+    (c) => c.controller === 'opponent' && c.zone === 'battlefield' && !c.isLand && !c.attachedTo
   );
   const opponentLands = gs.cards.filter(
     (c) => c.controller === 'opponent' && c.zone === 'battlefield' && c.isLand
   );
   const playerCreatures = gs.cards.filter(
-    (c) => c.controller === 'player' && c.zone === 'battlefield' && !c.isLand
+    (c) => c.controller === 'player' && c.zone === 'battlefield' && !c.isLand && !c.attachedTo
   );
   const playerLands = gs.cards.filter(
     (c) => c.controller === 'player' && c.zone === 'battlefield' && c.isLand
   );
   const handCards = gs.cards.filter((c) => c.controller === 'player' && c.zone === 'hand');
 
-  // Opponent Lands & Frontline
   const oppLandsWrapper = document.getElementById('opponent-lands-wrapper');
   if (opponentLands.length === 0) {
     oppLandsWrapper.classList.add('hidden');
@@ -361,7 +481,6 @@ export function renderAll() {
       ? opponentCreatures.map(renderCardHTML).join('')
       : '<span class="text-xs text-[#7a6b5a] italic">No creatures on opponent battlefield</span>';
 
-  // Player Frontline & Lands
   document.getElementById('player-battlefield').innerHTML =
     playerCreatures.length > 0
       ? playerCreatures.map(renderCardHTML).join('')
@@ -375,7 +494,6 @@ export function renderAll() {
     document.getElementById('player-lands').innerHTML = playerLands.map(renderCardHTML).join('');
   }
 
-  // Graveyard & Exile Piles
   const oppGY = gs.cards.filter((c) => c.controller === 'opponent' && c.zone === 'graveyard');
   const oppExile = gs.cards.filter((c) => c.controller === 'opponent' && c.zone === 'exile');
   const plyGY = gs.cards.filter((c) => c.controller === 'player' && c.zone === 'graveyard');
@@ -386,7 +504,6 @@ export function renderAll() {
   document.getElementById('player-graveyard').innerHTML = renderZonePileHTML('player', 'graveyard', plyGY);
   document.getElementById('player-exile').innerHTML = renderZonePileHTML('player', 'exile', plyExile);
 
-  // Mana Pool
   const manaContainer = document.getElementById('mana-pool-badges');
   const totalMana = MANA_COLORS.reduce((sum, c) => sum + gs.manaPool[c], 0);
   if (totalMana === 0) {
@@ -399,7 +516,6 @@ export function renderAll() {
     ).join('');
   }
 
-  // Player Hand
   const handWrapper = document.getElementById('player-hand-wrapper');
   if (handCards.length === 0) {
     handWrapper.classList.add('hidden');
@@ -408,30 +524,29 @@ export function renderAll() {
     document.getElementById('player-hand').innerHTML = handCards.map(renderCardHTML).join('');
   }
 
-  // Action Prompt & Buttons
   const promptEl = document.getElementById('action-prompt');
   if (appState.customStatusNotice) {
     promptEl.innerHTML = `<span class="text-[#e5be6a] font-semibold">${appState.customStatusNotice}</span>`;
   } else if (gs.phase === 'DECLARE_BLOCKERS') {
-    promptEl.textContent = 'Click your untapped blocker, then click the attacking creature to assign a block.';
+    promptEl.textContent = puzzle.aiDefense
+      ? 'Blockers declared. Cast instants now or proceed to Combat Damage.'
+      : 'Click your untapped blocker, then click the attacking creature to assign a block.';
+  } else if (gs.phase === 'FIRST_STRIKE_DAMAGE') {
+    promptEl.textContent = 'First Strike damage dealt. Cast instants or continue to Regular Damage.';
   } else {
-    promptEl.textContent = 'Tap lands for mana, cast instants from hand, or click creatures to toggle attacking.';
+    promptEl.textContent = 'Tap lands for mana, cast spells, or click creatures to declare attackers.';
   }
 
   const cancelBtn = document.getElementById('cancel-target-btn');
   cancelBtn.classList.toggle('hidden', !appState.castingSpellId);
 
-  const resolveBtn = document.getElementById('resolve-combat-btn');
-  resolveBtn.classList.toggle('hidden', Boolean(appState.combatResult));
-
-  // Combat Resolution Panel
   const resPanel = document.getElementById('resolution-panel');
   if (!appState.combatResult) {
     resPanel.classList.add('hidden');
   } else {
     const res = appState.combatResult;
     resPanel.classList.remove('hidden');
-    resPanel.className = `rounded-xl border-2 p-5 shadow-xl space-y-4 ${
+    resPanel.className = `rounded-xl border-2 p-4 shadow-xl space-y-3 ${
       res.victory
         ? 'bg-[#17261d] border-[#4f8a65]'
         : 'bg-[#291715] border-[#9b2c2c]'
@@ -439,7 +554,7 @@ export function renderAll() {
 
     const iconEl = document.getElementById('resolution-icon');
     iconEl.textContent = res.victory ? '✔' : '✖';
-    iconEl.className = `w-10 h-10 rounded-lg flex items-center justify-center text-xl font-extrabold ${
+    iconEl.className = `w-9 h-9 rounded-lg flex items-center justify-center text-lg font-extrabold ${
       res.victory
         ? 'bg-[#276749]/35 text-[#9bd4b1] border border-[#4f8a65]'
         : 'bg-[#9b2c2c]/35 text-[#eb9b93] border border-[#9b2c2c]'
